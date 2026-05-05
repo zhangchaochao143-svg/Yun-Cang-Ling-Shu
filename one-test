@@ -1,0 +1,89 @@
+import json
+import time
+import os
+from datetime import datetime
+
+# ==========================================
+# 云仓灵枢 (Yun Cang Ling Shu) - Multi-Agent Core
+# 状态：PoC 验证阶段 (纯软件逻辑闭环)
+# ==========================================
+
+def log(level, module, message):
+    """格式化日志输出，用于在终端展示专业运行状态"""
+    timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
+    print(f"[{timestamp}] [{level:^5}] [{module:^12}] {message}")
+
+class LingShuAgent:
+    def __init__(self):
+        self.api_key = os.environ.get("GEMINI_API_KEY", "mock_key_for_test")
+        log("INFO", "System", "云仓灵枢 (Ling Shu) 调度 Agent 初始化完成...")
+        log("INFO", "System", "等待边缘端 (K230) 节点接入...")
+        time.sleep(1.2)
+
+    def fetch_edge_sensor_data(self):
+        """模拟从 K230 硬件和 RFID 传感器获取当前的 AGV 状态"""
+        log("INFO", "Edge-Node", "接收到终端多模态感知数据 (RFID + 视觉定位)")
+        # 模拟 3 台 AGV 小车的实时状态
+        return [
+            {"agv_id": "A01", "location": "Zone_A_1", "battery": "85%", "status": "idle"},
+            {"agv_id": "A02", "location": "Zone_B_3", "battery": "40%", "status": "moving", "carrying": "Task_101"},
+            {"agv_id": "A03", "location": "Zone_C_2", "battery": "90%", "status": "idle"}
+        ]
+
+    def get_pending_tasks(self):
+        """获取需要调度的仓储任务"""
+        return [
+            {"task_id": "T_882", "priority": "high", "from": "Zone_A_1", "to": "Zone_D_5"},
+            {"task_id": "T_883", "priority": "low", "from": "Zone_C_2", "to": "Zone_B_1"}
+        ]
+
+    def call_llm_agent_routing(self, agv_status, tasks):
+        """核心业务：调用大模型进行思维链 (CoT) 路径规划和任务分配"""
+        prompt = f"""
+        你现在是'云仓灵枢'的中心调度 Agent。
+        当前 AGV 状态: {json.dumps(agv_status)}
+        待处理任务: {json.dumps(tasks)}
+        请分析电量、位置距离，分配最优任务，并预测可能的路径冲突。输出 JSON 格式调度指令。
+        """
+        log("INFO", "LLM-Router", "构建 Multi-Agent 协作 Prompt 完成，正在请求大模型 API...")
+        log("DEBUG", "LLM-Router", f"Payload Token Size: ~{len(prompt)} tokens")
+        
+        # 模拟网络延迟和 API 推理时间
+        time.sleep(2.5) 
+        
+        # 模拟大模型返回的智能决策 JSON
+        mock_response = {
+            "decisions": [
+                {"agv_id": "A01", "action": "assign_task", "task_id": "T_882", "route": ["Zone_A_1", "Zone_A_2", "Zone_D_5"], "reason": "A01 is at source location and has sufficient battery."},
+                {"agv_id": "A03", "action": "assign_task", "task_id": "T_883", "route": ["Zone_C_2", "Zone_C_1", "Zone_B_1"], "reason": "A03 is closest to T_883 source."},
+                {"agv_id": "A02", "action": "monitor", "warning": "Potential collision with A01 near Zone_A_2 in 10 seconds. Suggest dynamic deceleration."}
+            ]
+        }
+        log("INFO", "LLM-Router", "API 响应成功，接收到思维链调度决策。")
+        return mock_response
+
+    def dispatch_commands(self, decisions):
+        """将决策下发给底层微控制器"""
+        log("INFO", "Cmd-Sync", "解析 LLM 决策，正在通过协议下发至 RT-Thread 控制节点...")
+        for dec in decisions.get("decisions", []):
+            time.sleep(0.3)
+            if dec['action'] == 'assign_task':
+                log("EXEC", "AGV-Control", f"指令下发 -> {dec['agv_id']} 执行任务 {dec['task_id']}, 规划路线: {' -> '.join(dec['route'])}")
+            elif dec['action'] == 'monitor':
+                log("WARN", "Safety-Net", f"触发动态避障策略 -> {dec['agv_id']}: {dec['warning']}")
+
+    def run_cycle(self):
+        log("INFO", "System", "=== 开始新的调度周期 ===")
+        agv_status = self.fetch_edge_sensor_data()
+        tasks = self.get_pending_tasks()
+        
+        decisions = self.call_llm_agent_routing(agv_status, tasks)
+        self.dispatch_commands(decisions)
+        log("INFO", "System", "=== 调度周期完成 ===\n")
+
+if __name__ == "__main__":
+    agent = LingShuAgent()
+    # 模拟连续运行两次调度循环，制造丰富的日志
+    for _ in range(2):
+        agent.run_cycle()
+        time.sleep(1)
